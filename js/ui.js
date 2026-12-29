@@ -68,16 +68,13 @@ export function ask({ title, body, ok, cancel = 'Quay lại', danger }) {
 }
 
 const P = {
-  exam: '<path d="M7 3h8l4 4v14H7z"/><path d="M15 3v4h4M10 12h6M10 16h6"/>',
-  review: '<path d="M4 5h7a2 2 0 0 1 2 2v13a2 2 0 0 0-2-2H4zM22 5h-7a2 2 0 0 0-2 2v13a2 2 0 0 1 2-2h7z"/>',
-  vocab: '<rect x="3" y="7" width="13" height="13" rx="2.5"/><path d="M8 7V5.500A2.500 2.500 0 0 1 10.500 3h8A2.500 2.500 0 0 1 21 5.500v8a2.500 2.500 0 0 1-2.500 2.500H16M7 16l2.500-6 2.500 6M7.800 14h3.400"/>',
-  stats: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
-  sound: '<path d="M4 9.500v5h3.500L12 19V5L7.500 9.500zM15.500 9a4 4 0 0 1 0 6M18 6.500a8 8 0 0 1 0 11"/>',
-  stop: '<rect x="6" y="6" width="12" height="12" rx="2"/>',
+  mute: '<path d="M4 9.500v5h3.500L12 19V5L7.500 9.500zM16 9l5 6M21 9l-5 6"/>',
+  sound: '<path d="M4 9.500v5h3.500L12 19V5L7.500 9.500zM15.500 10v4M19 7v10"/>',
+  stop: '<rect x="6" y="6" width="12" height="12"/>',
   back: '<path d="M15 5l-7 7 7 7"/>',
   next: '<path d="M9 5l7 7-7 7"/>',
   check: '<path d="M5 12.500l4.500 4.500L19 7.500"/>',
   cross: '<path d="M6 6l12 12M18 6L6 18"/>',
   heart: '<path d="M12 20s-7.500-4.600-7.500-10A4.300 4.300 0 0 1 12 7.300 4.300 4.300 0 0 1 19.500 10c0 5.400-7.500 10-7.500 10z"/>',
 };
-export const icon = (name, label) => h('span', { class: 'ico', 'aria-hidden': label ? null : 'true', role: label ? 'img' : null, 'aria-label': label, html: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${P[name]}</svg>` });
+export const icon = (name, label) => h('span', { class: 'ico', 'aria-hidden': label ? null : 'true', role: label ? 'img' : null, 'aria-label': label, html: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="square" stroke-linejoin="miter">${P[name]}</svg>` });

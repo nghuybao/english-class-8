@@ -2,6 +2,7 @@ export default {
   id: 'de-04',
   title: 'Đề số 4',
   topic: 'Phong tục Tết, tiệc mừng thọ, lối sống khắp nơi',
+  pics: '🧧~ 👵 🎂*',
   minutes: 60,
   parts: [
     {

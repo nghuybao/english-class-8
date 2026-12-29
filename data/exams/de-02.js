@@ -2,6 +2,7 @@ export default {
   id: 'de-02',
   title: 'Đề số 2',
   topic: 'Áp lực tuổi teen, mạng xã hội, học trực tuyến',
+  pics: '📱! 😣 💻',
   minutes: 60,
   parts: [
     {

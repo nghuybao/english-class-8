@@ -1,0 +1,10 @@
+<!doctype html><html lang="vi"><meta charset="utf-8"><title>Xem hình minh hoạ từ vựng</title>
+<style>body{background:#170d35;color:#fff1d6;font:13px system-ui;margin:12px}main{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}div.b{background:#2c2063;padding:6px}img{width:42px;image-rendering:pixelated}</style>
+<main></main><script type="module">
+import { PICS, SKILL_PICS, WORD_PIC } from '../data/pics.js'; import { tokens, spriteUrl, kid } from '../js/pix.js';
+const m = document.querySelector('main'); const miss = [];
+const add = (n, spec) => { const b = document.createElement('div'); b.className = 'b'; for (const t of tokens(spec)) { const u = spriteUrl(t.name); if (!u) { miss.push(n + ' ' + t.name); continue; } const i = new Image(); i.src = u; b.append(i); } b.append(document.createElement('br'), n); m.append(b); };
+for (const [k, v] of Object.entries(PICS)) add(k, v); for (const [k, v] of Object.entries(SKILL_PICS)) add(k, v[0]);
+add('từ khoá', [...new Set(Object.values(WORD_PIC))].join(' ')); for (const p of ['idle', 'run', 'jump']) { const i = new Image(); i.src = kid(p).toDataURL(); i.style.width = '64px'; m.append(i); }
+document.body.append('Thiếu trên máy này: ' + (miss.join(', ') || 'không')); document.title = 'xong';
+</script>

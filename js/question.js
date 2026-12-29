@@ -1,6 +1,9 @@
-import { h, rich, esc, icon } from './ui.js';
+import { h, rich, esc, icon, shuffle, seeded } from './ui.js';
 import { isRight, isBlank, rightText, SKILLS } from './bank.js';
 import * as speech from './speech.js';
+import { sfx } from './sfx.js';
+
+export const speaker = (text, label) => h('button', { class: 'icon-btn', type: 'button', 'aria-label': label || `Nghe: ${text}`, onclick: (e) => { e.stopPropagation(); speech.say(text); } }, icon('sound'));
 
 const L = 'ABCD';
 const ASK = { pron: 'Chọn từ có phần gạch chân phát âm khác.', stress: 'Chọn từ có trọng âm khác.' };
@@ -16,7 +19,9 @@ function prompt(q, base) {
 }
 
 // value: đáp án hiện tại; reveal: hiện đúng/sai và lời giải; base: số câu đứng trước đoạn văn
-export function question(q, { n, value, onChange, reveal = false, base = 0, showPrompt = true }) {
+export function question(q, { n, value, onChange, reveal = false, base = 0, showPrompt = true, seed = '', stem = false }) {
+  // Mỗi lượt làm có hạt giống riêng nên vị trí A, B, C, D đổi, không học vẹt chữ cái được.
+  const perm = seed && q.kind === 'choice' && q.type !== 'error' ? shuffle(q.o.map((_, i) => i), seeded(q.id + seed)) : q.perm;
   let val = value;
   const set = (v) => { val = v; onChange?.(v); };
   const label = `q-${q.id}`;
@@ -26,12 +31,13 @@ export function question(q, { n, value, onChange, reveal = false, base = 0, show
     n && h('span', { class: 'q-n' }, `${n}`),
     showPrompt || n == null ? h('span', { html: text }) : null));
 
+  if (stem) return root;
   if (q.kind === 'choice') {
     const box = h('div', { class: `opts ${q.o.every((o) => o.length < 16) ? 'short' : ''}`, role: 'radiogroup', 'aria-labelledby': label });
-    const btns = q.perm.map((oi, i) => {
+    const btns = perm.map((oi, i) => {
       const b = h('button', {
         class: 'opt', type: 'button', role: 'radio', 'aria-checked': String(val === oi), disabled: reveal,
-        onclick: () => { set(oi); btns.forEach((x, j) => x.setAttribute('aria-checked', String(q.perm[j] === oi))); },
+        onclick: () => { sfx('tap'); set(oi); btns.forEach((x, j) => x.setAttribute('aria-checked', String(perm[j] === oi))); },
         onkeydown: (e) => {
           const d = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key];
           if (d) { e.preventDefault(); btns[(i + d + btns.length) % btns.length].focus(); }
@@ -61,7 +67,7 @@ export function question(q, { n, value, onChange, reveal = false, base = 0, show
           cur.length ? cur.map((i, k) => h('button', { class: 'chip', type: 'button', disabled: reveal, title: 'Chạm để bỏ ra', onclick: () => { set(cur.filter((_, j) => j !== k)); draw(true); } }, q.words[i]))
             : h('span', { class: 'hint' }, reveal ? '(bỏ trống)' : 'Chạm vào từ bên dưới'),
           cur.length === q.words.length && h('b', {}, q.end)),
-        ...(reveal ? [] : [h('div', { class: 'bank' }, q.perm.map((i) => h('button', { class: 'chip', type: 'button', disabled: cur.includes(i), onclick: () => { set([...cur, i]); draw(true); } }, q.words[i])))]));
+        ...(reveal ? [] : [h('div', { class: 'bank' }, q.perm.map((i) => h('button', { class: 'chip', type: 'button', disabled: cur.includes(i), onclick: () => { sfx('tap'); set([...cur, i]); draw(true); } }, q.words[i])))]));
       if (focus) wrap.querySelector('.bank .chip:not(:disabled)')?.focus({ preventScroll: true });
     };
     draw(); root.append(wrap);
@@ -95,7 +101,7 @@ export function player(script, { transcript = false } = {}) {
   btn.onclick = async () => {
     if (on) { speech.stop(); on = false; return draw(); }
     const fail = () => { on = false; draw(); text.hidden = false; note.textContent = 'Trình duyệt này chưa đọc được tiếng Anh. Bạn đọc lời thoại bên dưới, hoặc mở bằng Chrome, Edge hay Safari.'; };
-    if (!(await speech.ready())) return fail();
+    if (!(await speech.ready(script))) return fail();
     on = true; draw();
     speech.play(script, { onDone: () => { on = false; times++; draw(); }, onFail: fail });
   };

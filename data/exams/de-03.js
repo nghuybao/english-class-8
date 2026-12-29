@@ -2,6 +2,7 @@ export default {
   id: 'de-03',
   title: 'Đề số 3',
   topic: 'Hà Giang, trò chơi đường phố, đời sống Bắc Cực',
+  pics: '⛰️ 🛹> ❄️v',
   minutes: 60,
   parts: [
     {

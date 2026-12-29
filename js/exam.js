@@ -1,6 +1,11 @@
 import { h, put, fill, clock, num, day, ask, icon } from './ui.js';
-import { db, save, record } from './store.js';
-import { EXAMS, PARTS, SKILLS, examById, sessionParts, mixParts, isRight, isBlank, weakSkills, wrongBook } from './bank.js';
+import { db, save } from './store.js';
+import { record, reward, dueKeys, DAY } from './srs.js';
+import { sfx } from './sfx.js';
+import { px, scene } from './pix.js';
+import { starRow } from './words.js';
+import { SKILL_PICS } from '../data/pics.js';
+import { EXAMS, PARTS, SKILLS, examById, sessionParts, mixParts, isRight, isBlank, weakSkills } from './bank.js';
 import { question, passage, player } from './question.js';
 import { openSheet } from './spring.js';
 import * as speech from './speech.js';
@@ -12,42 +17,35 @@ export async function start(id) {
   const e = examById(id);
   db.session = {
     examId: e ? id : 'mix', title: e ? e.title : 'Đề trộn', answers: {}, left: (e?.minutes || 60) * 60, total: (e?.minutes || 60) * 60,
-    parts: e ? e.parts.map((_, i) => [id, i]) : mixParts(),
+    parts: e ? e.parts.map((_, i) => [id, i]) : mixParts(), seed: Date.now().toString(36),
   };
-  save(); go('#/thi');
+  save(); sfx('win'); go('#/thi');
 }
 
-export function home(main) {
-  const s = db.session;
-  const weak = weakSkills(3);
-  const wrongs = wrongBook().length;
-  const best = (id) => { const l = db.attempts.filter((a) => a.examId === id); return l.length ? Math.max(...l.map((a) => a.score)) : null; };
-  const row = (id, title, sub) => {
-    const b = best(id);
-    return h('li', {}, h('button', { class: 'line', onclick: () => start(id) },
-      h('span', { class: 'grow' }, h('b', {}, title), h('span', { class: 'muted' }, sub)),
-      b != null ? h('span', { class: 'mark', title: 'Điểm cao nhất' }, num(b)) : h('span', { class: 'muted' }, 'Chưa làm'), icon('next')));
+export const medal = (score) => (score == null ? 0 : score >= 9 ? 3 : score >= 7 ? 2 : score >= 5 ? 1 : 0);
+
+// Phòng máy: mỗi đề là một máy arcade.
+export function hall(main) {
+  const s = db.session, weak = weakSkills(3), due = dueKeys('q:').length;
+  const cab = (id, title, sub, pics, i) => {
+    const tries = db.attempts.filter((a) => a.examId === id), top = tries.length ? Math.max(...tries.map((a) => a.score)) : null, last = tries.at(-1);
+    const back = last && top < 9 && Date.now() - last.at > 3 * DAY;
+    return h('button', { class: `cab c${i % 5}`, type: 'button', 'aria-label': `${title}. ${sub}. ${top == null ? 'Chưa chơi' : `Điểm cao nhất ${num(top)}`}`, onclick: () => start(id) },
+      h('span', { class: 'marquee' }, title), h('span', { class: 'crt' }, scene(pics, { cls: 'bare' }), h('span', { class: 'hi' }, top == null ? h('em', {}, 'CHƯA CHƠI') : ['CAO NHẤT ', h('b', {}, num(top))]), starRow(medal(top))),
+      h('span', { class: 'deckbar', 'aria-hidden': 'true' }, h('i', { class: 'stick' }), h('i', { class: 'b1' }), h('i', { class: 'b2' }), h('i', { class: 'b3' })),
+      h('span', { class: 'foot' }, h('span', {}, sub), back && h('b', { class: 'flag' }, 'Đến lúc làm lại')));
   };
-  put(main, 
-    h('header', { class: 'head' }, h('h1', {}, 'Luyện đề Tiếng Anh 8'),
-      h('p', {}, 'Cuối học kì 1, sách Global Success, Unit 1 đến 6. Mỗi đề 40 câu, 60 phút.')),
-    s && h('section', { class: 'resume' },
-      h('div', { class: 'grow' }, h('b', {}, `Đang làm dở: ${s.title}`), h('span', { class: 'muted' }, `Còn ${clock(s.left)}, đã làm ${Object.values(s.answers).filter((a) => a != null && a !== '' && !(Array.isArray(a) && !a.length)).length}/40 câu`)),
-      h('a', { class: 'btn', href: '#/thi' }, 'Làm tiếp')),
-    h('div', { class: 'cols' },
-      h('section', {}, h('h2', {}, 'Chọn đề'),
-        h('ul', { class: 'list' }, EXAMS.map((e) => row(e.id, e.title, e.topic)),
-          row('mix', 'Đề trộn', 'Mỗi phần lấy ngẫu nhiên từ các đề trên'))),
-      h('aside', {}, h('h2', {}, 'Nên ôn hôm nay'),
-        weak.length || wrongs ? h('ul', { class: 'list' },
-          wrongs > 0 && h('li', {}, h('a', { class: 'line', href: '#/luyen/loi-sai' }, h('span', { class: 'grow' }, h('b', {}, 'Sổ lỗi sai'), h('span', { class: 'muted' }, `${wrongs} câu chờ làm lại`)), icon('next'))),
-          weak.map((w) => h('li', {}, h('a', { class: 'line', href: `#/on-tap/${w.skill}` }, h('span', { class: 'grow' }, h('b', {}, SKILLS[w.skill].name), h('span', { class: 'muted' }, `Sai ${w.recentWrong} câu gần đây`)), icon('next')))))
-          : h('p', { class: 'empty' }, 'Làm xong một đề, chỗ này sẽ chỉ ra phần bạn hay sai để ôn trước.'))));
+  put(main, h('header', { class: 'head' }, h('h1', {}, 'Phòng máy luyện đề'), h('p', {}, 'Mỗi máy là một đề 40 câu, 60 phút. Đáp án đổi chỗ mỗi lần chơi.')),
+    s && h('section', { class: 'resume' }, h('div', { class: 'grow' }, h('b', {}, `Đang chơi dở: ${s.title}`), h('span', { class: 'muted' }, `Còn ${clock(s.left)}, đã làm ${Object.values(s.answers).filter((a) => a != null && a !== '' && !(Array.isArray(a) && !a.length)).length}/40 câu`)), h('a', { class: 'btn', href: '#/thi' }, 'Chơi tiếp')),
+    h('div', { class: 'cabs' }, EXAMS.map((e, i) => cab(e.id, e.title, e.topic, e.pics || '📝 ✏️~', i)), cab('mix', 'Đề trộn', 'Mỗi phần lấy ngẫu nhiên từ các đề', '🎲@ ❓*', 4)),
+    (weak.length > 0 || due > 0) && h('section', {}, h('h2', {}, 'Ôn trước khi chơi'), h('div', { class: 'shelf' },
+      due > 0 && h('a', { class: 'book', href: '#/luyen/loi-sai' }, scene('🩹* 📝', { unit: 5, cls: 'mini' }), h('b', {}, 'Sổ lỗi sai'), h('small', {}, `${due} câu đến hạn`)),
+      weak.map((w) => h('a', { class: 'book', href: `#/on-tap/${w.skill}` }, scene(SKILL_PICS[w.skill][0], { unit: SKILLS[w.skill].unit || 3, cls: 'mini' }), h('b', {}, SKILLS[w.skill].name), h('small', {}, `sai ${w.recentWrong} câu gần đây`))))));
 }
 
 export function exam(main) {
   const s = db.session;
-  if (!s) { go('#/'); return; }
+  if (!s) { go('#/de'); return; }
   document.body.classList.add('in-exam');
   const parts = sessionParts(s.parts);
   const qs = [];
@@ -67,7 +65,7 @@ export function exam(main) {
     paper.append(h('section', { class: 'part' },
       h('header', {}, h('h2', {}, `Phần ${pi + 1}. ${name}`), h('p', { class: 'muted' }, guide)),
       p.script && player(p.script), p.passage && passage(p, base),
-      p.list.map((q) => { qs.push(q); return question(q, { n: qs.length, base, value: s.answers[q.id], showPrompt: !['pron', 'stress', 'order'].includes(q.type), onChange: (v) => { s.answers[q.id] = v; save(); refresh(); } }); })));
+      p.list.map((q) => { qs.push(q); return question(q, { n: qs.length, base, seed: s.seed, value: s.answers[q.id], showPrompt: !['pron', 'stress', 'order'].includes(q.type), onChange: (v) => { s.answers[q.id] = v; save(); refresh(); } }); })));
   });
 
   const jump = (n) => { const el = document.getElementById(`cau-${n}`); el.scrollIntoView({ block: 'center' }); el.focus({ preventScroll: true }); el.classList.add('hit'); setTimeout(() => el.classList.remove('hit'), 900); };
@@ -83,8 +81,8 @@ export function exam(main) {
     let correct = 0;
     for (const q of qs) { const a = s.answers[q.id], ok = isRight(q, a); if (ok) correct++; if (!isBlank(q, a)) record(q.id, ok); }
     const id = Date.now().toString(36);
-    db.attempts.push({ id, examId: s.examId, title: s.title, at: Date.now(), secs: s.total - s.left, parts: s.parts, answers: s.answers, correct, total: qs.length, score: Math.round(correct / qs.length * 1000) / 100 });
-    db.session = null; save(); go(`#/ket-qua/${id}`);
+    db.attempts.push({ id, examId: s.examId, title: s.title, at: Date.now(), secs: s.total - s.left, parts: s.parts, seed: s.seed, answers: s.answers, correct, total: qs.length, score: Math.round(correct / qs.length * 1000) / 100 });
+    db.session = null; reward(correct * 5); save(); sfx('win'); go(`#/ket-qua/${id}`);
   };
   count.onclick = () => {
     const box = h('div', { class: 'sheet-in' }); const sh = openSheet(box, 'Bảng câu hỏi');
@@ -93,7 +91,7 @@ export function exam(main) {
 
   put(main, 
     h('div', { class: 'exam-bar' },
-      h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Thoát, bài được lưu lại', onclick: () => go('#/') }, icon('back')),
+      h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Thoát, bài được lưu lại', onclick: () => go('#/de') }, icon('back')),
       h('span', { class: 'grow ellipsis' }, h('b', {}, s.title)), time, count,
       h('button', { class: 'btn', type: 'button', onclick: () => submit() }, 'Nộp bài')),
     h('div', { class: 'exam-cols' }, paper, h('aside', { class: 'side' }, h('h2', {}, 'Bảng câu hỏi'), palette(), h('p', { class: 'muted' }, 'Bài tự lưu, thoát ra vào lại vẫn còn.'))),
@@ -115,7 +113,7 @@ const NOTE = [[9, 'Bài làm rất tốt. Giữ vững phong độ nhé!'], [8, 
 
 export function result(main, id) {
   const a = db.attempts.find((x) => x.id === id);
-  if (!a) { go('#/'); return; }
+  if (!a) { go('#/de'); return; }
   const parts = sessionParts(a.parts), all = parts.flatMap((p) => p.list);
   const wrong = all.filter((q) => !isRight(q, a.answers[q.id])), blank = wrong.filter((q) => isBlank(q, a.answers[q.id]));
   const by = {};
@@ -132,30 +130,29 @@ export function result(main, id) {
       if (!list.length) return '';
       return h('section', { class: 'part' }, h('header', {}, h('h3', {}, `Phần ${pi + 1}. ${PARTS[p.type][0]}`)),
         p.script && player(p.script, { transcript: true }), p.passage && passage(p, base),
-        list.map(([q, k]) => question(q, { n: k, base, value: a.answers[q.id], reveal: true })));
+        list.map(([q, k]) => question(q, { n: k, base, seed: a.seed, value: a.answers[q.id], reveal: true })));
     }).filter(Boolean));
     if (!review.childNodes.length) review.append(h('p', { class: 'empty' }, 'Không sai câu nào.'));
   };
   draw(wrong.length > 0);
 
   put(main, 
-    h('section', { class: 'score-sheet' },
-      h('p', { class: 'sheet-line' }, h('b', {}, a.title), h('span', {}, `${day(a.at)}, làm trong ${clock(a.secs)}`)),
-      h('div', { class: 'score-box' },
-        h('div', { class: 'cell' }, h('span', { class: 'cap' }, 'Điểm'),
-          h('div', { class: 'score', html: '<svg viewBox="0 0 200 130" aria-hidden="true"><path pathLength="1" d="M150 18C105 2 38 14 20 52c-16 36 24 66 84 65 56-1 88-30 80-62-7-28-52-44-98-41"/></svg>' }, h('strong', {}, num(a.score)))),
-        h('div', { class: 'cell' }, h('span', { class: 'cap' }, 'Lời phê'), h('p', { class: 'hand' }, NOTE.find(([m]) => a.score >= m)[1]))),
-      h('p', { class: 'tally' }, h('span', {}, `Đúng ${a.correct}`), h('span', {}, `Sai ${wrong.length - blank.length}`), h('span', {}, `Bỏ trống ${blank.length}`))),
+    h('section', { class: 'hiscore' },
+      h('p', { class: 'tag' }, a.title), h('p', { class: 'big-score' }, h('span', {}, 'ĐIỂM'), h('strong', {}, num(a.score))), starRow(medal(a.score)),
+      a.correct > 0 && !db.attempts.some((x) => x !== a && x.examId === a.examId && x.at < a.at && x.score >= a.score) && h('p', { class: 'record' }, 'Kỉ lục mới!'),
+      h('p', { class: 'say' }, NOTE.find(([m]) => a.score >= m)[1]),
+      h('p', { class: 'tally' }, h('span', { class: 'ok' }, `Đúng ${a.correct}`), h('span', { class: 'no' }, `Sai ${wrong.length - blank.length}`), h('span', {}, `Bỏ trống ${blank.length}`)),
+      h('p', { class: 'muted' }, `${day(a.at)}, làm trong ${clock(a.secs)}.`, wrong.length > blank.length && ' Các câu sai đã vào lịch ôn và sẽ tự quay lại.')),
     h('div', { class: 'row wrap' },
       wrong.length > 0 && h('a', { class: 'btn', href: `#/luyen/bai-${a.id}` }, `Làm lại ${wrong.length} câu chưa đúng`),
       h('button', { class: 'btn quiet', onclick: () => start(a.examId) }, 'Làm lại cả đề'),
-      h('a', { class: 'btn quiet', href: '#/' }, 'Chọn đề khác')),
+      h('a', { class: 'btn quiet', href: '#/de' }, 'Chọn đề khác')),
     h('section', {}, h('h2', {}, 'Lỗi sai chính'),
       errs.length ? h('ol', { class: 'errs' }, errs.slice(0, 5).map(([k, r]) => {
         const sk = SKILLS[k], t = sk.traps[0];
-        return h('li', {}, h('div', { class: 'row between' }, h('h3', {}, sk.name), h('span', { class: 'muted' }, `sai ${r.wrong}/${r.total} câu`)),
+        return h('li', {}, scene(SKILL_PICS[k][0], { unit: sk.unit || 3, cls: 'mini' }), h('div', { class: 'row between' }, h('h3', {}, sk.name), h('span', { class: 'muted' }, `sai ${r.wrong}/${r.total} câu`)),
           h('p', { html: sk.rules[0] }),
-          t && h('p', { class: 'trap' }, h('s', {}, t[0]), h('span', {}, t[1])),
+          t && h('p', { class: 'fix' }, h('s', {}, t[0]), h('span', {}, t[1])),
           h('div', { class: 'row' }, h('a', { class: 'btn small', href: `#/luyen/${k}` }, 'Luyện phần này'), h('a', { href: `#/on-tap/${k}` }, 'Xem quy tắc')));
       })) : h('p', { class: 'empty' }, blank.length === all.length ? 'Bạn chưa làm câu nào nên chưa có gì để phân tích.' : blank.length ? `Các câu đã làm đều đúng. Bạn còn bỏ trống ${blank.length} câu.` : 'Không có lỗi nào. Thử một đề khác xem sao.')),
     h('section', {}, h('div', { class: 'row between wrap' }, h('h2', {}, 'Chữa đề'), tabs), review));

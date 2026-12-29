@@ -3,6 +3,7 @@ import { SKILLS } from '../data/skills.js';
 import { EXTRA } from '../data/extra-sets.js';
 import { seeded, shuffle } from './ui.js';
 import { db } from './store.js';
+import { isDue, memory } from './srs.js';
 
 export { EXAMS, SKILLS };
 
@@ -60,6 +61,7 @@ export const SETS = EXTRA.map((s, k) => {
 for (const s of SETS) PRACTICE[s.skill].push(...s.list);
 
 export const get = (id) => Q.get(id);
+export const everyQuestion = () => [...Q.values()];
 export const examById = (id) => EXAMS.find((e) => e.id === id);
 export const sessionParts = (parts) => parts.map(([ex, i]) => examById(ex)?.parts[i]).filter(Boolean);
 export const mixParts = () => {
@@ -82,6 +84,24 @@ export const answerText = (q, a) => {
 };
 export const rightText = (q) => (q.kind === 'choice' ? q.o[q.right] : q.a.join(' / ') + (q.kind === 'order' ? q.end : ''));
 
+// Câu tiếng Anh hoàn chỉnh để đọc to sau khi chữa. null: dạng câu không ghép được.
+export function spoken(q) {
+  const clean = (s) => String(s).replace(/[*[\]“”]/g, '').replace(/Ø|\(không mạo từ\)/g, '').replace(/\s+/g, ' ').trim();
+  if (q.type === 'pron' || q.type === 'stress') return clean(q.o.join('. '));
+  if (q.kind === 'order') return clean(q.a[0] + q.end);
+  if (q.type === 'error' || q.type === 'cloze' || q.type === 'reading' || q.type === 'listening') return null;
+  const ans = q.kind === 'input' ? q.a[0] : q.o[q.right];
+  if (!/_{3,}/.test(q.q)) return q.type === 'synant' ? clean(`${q.q.match(/\*(.+?)\*/)?.[1] || ''}. ${ans}`) : clean(ans);
+  const bits = ans.split(/ [–…] /); let i = 0;
+  return clean(q.q.replace(/_{3,}/g, () => bits[Math.min(i++, bits.length - 1)]).replace(/\([A-Z]+\)/g, '').replace(/(^|[–-] ?)“?[A-Z][a-z]+: ?/g, ' ').replace(/ [–-] /g, ' '));
+}
+
+// Phần tiếng Anh trong câu đúng ở mục "Cái nào đúng?". null: câu có tiếng Việt, không đọc.
+export function trapLine(right) {
+  const en = right.replace(/\(.*?\)/g, '').split(/\s*→\s*/).pop().replace(/…/g, '').replace(/[A-Z]{2,}/g, (x) => x.toLowerCase()).trim();
+  return /^[\x20-\x7e’‘“”–]+$/.test(en) ? en : null;
+}
+
 // ── Thống kê suy ra từ nhật ký trả lời ──
 export function skillStats() {
   const by = {};
@@ -99,16 +119,10 @@ export function unitStats() {
   for (const [id, ok] of db.log) { const u = Q.get(id)?.unit; if (u) { (by[u] ??= [0, 0])[0] += ok; by[u][1]++; } }
   return by;
 }
-// Sổ lỗi sai: câu từng sai và chưa làm đúng 2 lần liên tiếp kể từ lần sai gần nhất.
+// Sổ lỗi sai: câu từng làm sai, còn trong lịch ôn cho tới khi nhớ lâu (khoảng cách từ 21 ngày).
 export function wrongBook() {
-  const s = new Map();
-  for (const [id, ok] of db.log) {
-    if (!Q.has(id)) continue;
-    const r = s.get(id) || { id, wrong: 0, streak: 0 };
-    if (ok) r.streak++; else { r.wrong++; r.streak = 0; }
-    s.set(id, r);
-  }
-  return [...s.values()].filter((r) => r.wrong && r.streak < 2).sort((a, b) => b.wrong - a.wrong);
+  return Object.entries(db.cards).filter(([k, c]) => k.startsWith('q:') && c.i < 21 && Q.has(k.slice(2)))
+    .map(([k, c]) => ({ id: k.slice(2), wrong: c.l, due: isDue(k), left: memory(c) })).sort((x, y) => x.left - y.left || y.wrong - x.wrong);
 }
 export function practiceFor(skill) {
   const missed = new Set(wrongBook().filter((r) => Q.get(r.id).skill === skill).map((r) => r.id));

@@ -3,6 +3,7 @@ export default {
   id: 'de-01',
   title: 'Đề số 1',
   topic: 'Làng quê, dân tộc Thái, lễ hội làng',
+  pics: '🏡 🏮~ 👗',
   minutes: 60,
   parts: [
     {

@@ -1,8 +1,12 @@
 // Kiểm tra dữ liệu đề: node tools/check.mjs
+import fs from 'fs';
 import { EXAMS } from '../data/exams/index.js';
 import { SKILLS } from '../data/skills.js';
 import { EXTRA } from '../data/extra-sets.js';
 import { UNITS } from '../data/vocab.js';
+import { PICS, SKILL_PICS } from '../data/pics.js';
+import { CLIPS } from '../data/clips.js';
+import { voiceLines } from './voice/lines.mjs';
 
 const bad = [];
 const SHAPE = ['listening', 'pron', 'stress', 'grammar', 'synant', 'comm', 'error', 'wordform', 'cloze', 'reading', 'rewrite', 'order'];
@@ -50,5 +54,13 @@ for (const u of UNITS) for (const w of u.words) {
   if (meanings.has(w[3])) bad.push(`từ ${w[0]}: trùng nghĩa với ${meanings.get(w[3])}, trò Ghép đôi sẽ nhập nhằng`); meanings.set(w[3], w[0]);
   if (!/\*[^*]+\*/.test(w[4])) bad.push(`từ ${w[0]}: câu ví dụ thiếu *từ*`);
 }
+for (const w of seen) if (!PICS[w]) bad.push(`từ ${w}: chưa có hình trong data/pics.js`);
+for (const w of Object.keys(PICS)) if (!seen.has(w)) bad.push(`hình "${w}": không có từ tương ứng trong data/vocab.js`);
+for (const k of Object.keys(SKILLS)) if (!SKILL_PICS[k]?.[1]) bad.push(`kĩ năng ${k}: thiếu hình hoặc câu mẫu trong data/pics.js`);
+if (UNITS.some((u) => u.words.length !== 20)) bad.push('mỗi Unit cần đúng 20 từ (2 chặng, mỗi chặng 10 từ)');
+const files = new Set(fs.readdirSync(new URL('../audio/', import.meta.url)).filter((f) => f.endsWith('.mp3')).map((f) => f.slice(0, -4))), listed = new Set(CLIPS.split(' ')), lines = voiceLines();
+const mute = lines.filter((l) => !files.has(l.id) || !listed.has(l.id)), used = new Set(lines.map((l) => l.id)), spare = [...files].filter((f) => !used.has(f));
+if (mute.length) bad.push(`${mute.length} từ/câu chưa có giọng đọc, chạy tools/voice/make.mjs. Ví dụ: ${mute.slice(0, 3).map((l) => l.text).join(' | ')}`);
+if (spare.length) bad.push(`${spare.length} file trong audio/ không còn dùng, chạy tools/voice/make.mjs để dọn`);
 if (bad.length) { console.error(bad.join('\n')); process.exit(1); }
-console.log(`Ổn: ${EXAMS.length} đề, ${EXAMS.length * 40} câu, ${Object.values(SKILLS).reduce((s, x) => s + x.practice.length, 0) + EXTRA.reduce((s, x) => s + x.qs.length, 0)} câu luyện thêm, ${seen.size} từ.`);
+console.log(`Ổn: ${EXAMS.length} đề, ${EXAMS.length * 40} câu, ${Object.values(SKILLS).reduce((s, x) => s + x.practice.length, 0) + EXTRA.reduce((s, x) => s + x.qs.length, 0)} câu luyện thêm, ${seen.size} từ, ${lines.length} đoạn có giọng đọc.`);
