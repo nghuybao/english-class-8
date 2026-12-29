@@ -94,9 +94,10 @@ export function player(script, { transcript = false } = {}) {
   };
   btn.onclick = async () => {
     if (on) { speech.stop(); on = false; return draw(); }
-    if (!(await speech.ready())) { text.hidden = false; note.textContent = 'Máy này chưa có giọng đọc tiếng Anh, nên bạn đọc lời thoại bên dưới nhé.'; return; }
+    const fail = () => { on = false; draw(); text.hidden = false; note.textContent = 'Trình duyệt này chưa đọc được tiếng Anh. Bạn đọc lời thoại bên dưới, hoặc mở bằng Chrome, Edge hay Safari.'; };
+    if (!(await speech.ready())) return fail();
     on = true; draw();
-    speech.play(script, { onDone: () => { on = false; times++; draw(); } });
+    speech.play(script, { onDone: () => { on = false; times++; draw(); }, onFail: fail });
   };
   draw();
   return h('div', { class: 'player' }, h('div', { class: 'row' }, btn, note), text);
